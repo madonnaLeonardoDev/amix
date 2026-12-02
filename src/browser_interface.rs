@@ -1,16 +1,15 @@
-use std::vec;
 use crate::{commands::MediaType, daemon_controls::format_time};
+use serde::{Deserialize, Serialize};
+use std::vec;
 use thirtyfour::prelude::*;
-use serde::{Serialize, Deserialize};
 use wincode_derive::{SchemaRead, SchemaWrite};
 
 #[derive(Debug, Serialize, Deserialize, SchemaRead, SchemaWrite, PartialEq, Clone)]
 pub struct Artwork {
     pub height: u32,
     pub width: u32,
-    pub url: String
+    pub url: String,
 }
-
 
 #[derive(Debug, Serialize, Deserialize, SchemaRead, SchemaWrite, PartialEq, Clone)]
 pub struct Track {
@@ -20,27 +19,30 @@ pub struct Track {
     pub album: Option<String>,
     pub duration_ms: Option<u32>,
     pub current_ms: Option<u32>,
-    pub artwork: Option<Artwork>
+    pub artwork: Option<Artwork>,
 }
 
 impl Track {
     pub fn pretty_display(&self) -> String {
-    let duration = if self.duration_ms.is_some() {
-        format_time(self.duration_ms.unwrap())
-    } else {
-        "Unknown Duration".to_string()
-    };
-    
+        let duration = if let Some(d) = self.duration_ms {
+            format_time(d)
+        } else {
+            "Unknown Duration".to_string()
+        };
 
-
-    format!(
+        format!(
             "{} - (id: {})\n{} | {} | ({})",
-            self.title.clone().unwrap_or_else(|| "Unknown Title".to_string()),
+            self.title
+                .clone()
+                .unwrap_or_else(|| "Unknown Title".to_string()),
             self.id.clone().unwrap_or_else(|| "Unknown ID".to_string()),
-            self.artist.clone().unwrap_or_else(|| "Unknown Artist".to_string()),
-            self.album.clone().unwrap_or_else(|| "Unknown Album".to_string()),
+            self.artist
+                .clone()
+                .unwrap_or_else(|| "Unknown Artist".to_string()),
+            self.album
+                .clone()
+                .unwrap_or_else(|| "Unknown Album".to_string()),
             duration
-
         )
     }
 }
@@ -49,14 +51,16 @@ impl Track {
 pub struct Playlist {
     pub id: Option<String>,
     pub name: Option<String>,
-    pub desc: Option<String>
+    pub desc: Option<String>,
 }
 
 impl Playlist {
     pub fn pretty_display(&self) -> String {
         format!(
             "{} - (id: {})\n{}",
-            self.name.clone().unwrap_or_else(|| "Unknown Name".to_string()),
+            self.name
+                .clone()
+                .unwrap_or_else(|| "Unknown Name".to_string()),
             self.id.clone().unwrap_or_else(|| "Unknown ID".to_string()),
             self.desc.clone().unwrap_or_default()
         )
@@ -75,10 +79,14 @@ impl Album {
     pub fn pretty_display(&self) -> String {
         format!(
             "{}(id: {})\n{} | Tracks: {}",
-            self.name.clone().unwrap_or_else(|| "Unknown Name".to_string()),
+            self.name
+                .clone()
+                .unwrap_or_else(|| "Unknown Name".to_string()),
             self.id.clone().unwrap_or_else(|| "Unknown ID".to_string()),
-            self.artist.clone().unwrap_or_else(|| "Unknown Artist".to_string()),
-            self.track_count.clone().unwrap_or_else(|| 0)
+            self.artist
+                .clone()
+                .unwrap_or_else(|| "Unknown Artist".to_string()),
+            self.track_count.unwrap_or(0)
         )
     }
 }
@@ -93,7 +101,9 @@ impl Artist {
     pub fn pretty_display(&self) -> String {
         format!(
             "{}(id: {})",
-            self.name.clone().unwrap_or_else(|| "Unknown Name".to_string()),
+            self.name
+                .clone()
+                .unwrap_or_else(|| "Unknown Name".to_string()),
             self.id.clone().unwrap_or_else(|| "Unknown ID".to_string())
         )
     }
@@ -105,20 +115,32 @@ pub enum SearchResult {
     Track(Track),
     Album(Album),
     Playlist(Playlist),
-    Artist(Artist)
+    Artist(Artist),
 }
 
 pub trait MusicDriver {
-    async fn search(&self, query: &str, item_type: Vec<MediaType>, is_library: bool, limit: u32) -> Result<SearchResult, String>; 
-    async fn queue(&self, item_type: &MediaType, id: &str, is_next: bool) -> Result<String, String>;
-    async fn set_queue(&self, item_type: &MediaType, id: &str, is_library: bool) -> Result<String, String>;
-    async fn play(&self) -> Result<(), String>; 
-    async fn pause(&self) -> Result<(), String>; 
-    async fn next_track(&self) -> Result<(), String>; 
+    async fn search(
+        &self,
+        query: &str,
+        item_type: Vec<MediaType>,
+        is_library: bool,
+        limit: u32,
+    ) -> Result<SearchResult, String>;
+    async fn queue(&self, item_type: &MediaType, id: &str, is_next: bool)
+    -> Result<String, String>;
+    async fn set_queue(
+        &self,
+        item_type: &MediaType,
+        id: &str,
+        is_library: bool,
+    ) -> Result<String, String>;
+    async fn play(&self) -> Result<(), String>;
+    async fn pause(&self) -> Result<(), String>;
+    async fn next_track(&self) -> Result<(), String>;
     async fn previous_track(&self) -> Result<(), String>;
     async fn shuffle_toggle(&self) -> Result<i64, String>;
-    async fn get_current_track(&self) -> Result<Option<Track>, String>; 
-    async fn clear_queue(&self) -> Result<(), String>; 
+    async fn get_current_track(&self) -> Result<Option<Track>, String>;
+    async fn clear_queue(&self) -> Result<(), String>;
     async fn remove_queue(&self, index: u32) -> Result<(), String>;
     async fn list_queue(&self) -> Result<Vec<Track>, String>;
     async fn volume(&self, val: Option<u32>) -> Result<i32, String>;
@@ -126,26 +148,33 @@ pub trait MusicDriver {
     async fn create_pl(&self, name: &str, desc: &str) -> Result<String, String>;
     async fn add_to_pl(&self, track_id: &str, pl_id: &str) -> Result<String, String>;
     async fn add_to_fav(&self, track_id: &str) -> Result<String, String>;
-    async fn delete_pl(&self , pl_id: &str) -> Result<String, String>;
+    async fn delete_pl(&self, pl_id: &str) -> Result<String, String>;
     async fn rm_from_pl(&self, track_id: &str, pl_id: &str) -> Result<String, String>;
 }
 
 impl MusicDriver for WebDriver {
     //WORKING
-async fn search(&self, term: &str, item_types: Vec<MediaType>, is_library: bool, limit: u32) -> Result<SearchResult, String> {
-    let types_param = item_types
-        .iter()
-        .map(|t| {
-            if is_library {
-                format!("library-{}", t.as_str())
-            } else {
-                t.as_str().to_string()
-            }
-        })
-        .collect::<Vec<String>>()
-        .join(",");
+    async fn search(
+        &self,
+        term: &str,
+        item_types: Vec<MediaType>,
+        is_library: bool,
+        limit: u32,
+    ) -> Result<SearchResult, String> {
+        let types_param = item_types
+            .iter()
+            .map(|t| {
+                if is_library {
+                    format!("library-{}", t.as_str())
+                } else {
+                    t.as_str().to_string()
+                }
+            })
+            .collect::<Vec<String>>()
+            .join(",");
 
-    let script = format!(r#"
+        let script = format!(
+            r#"
     return (async () => {{
         try {{
             const mk = MusicKit.getInstance();
@@ -228,35 +257,43 @@ async fn search(&self, term: &str, item_types: Vec<MediaType>, is_library: bool,
             return null;
         }}
     }})();
-    "#, 
-    if is_library { "true" } else { "false" },
-    term,
-    types_param,
-    limit
-    );
+    "#,
+            if is_library { "true" } else { "false" },
+            term,
+            types_param,
+            limit
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let search_result: Option<SearchResult> = serde_json::from_value(res.json().clone())
-        .map_err(|e| format!("Deserialization error: {}", e))?;
+        let search_result: Option<SearchResult> = serde_json::from_value(res.json().clone())
+            .map_err(|e| format!("Deserialization error: {}", e))?;
 
-    search_result.ok_or_else(|| "No Matches Found".to_string())
-}
+        search_result.ok_or_else(|| "No Matches Found".to_string())
+    }
     //WORKING
-async fn queue(&self, item_type: &MediaType, id: &str, is_next: bool) -> Result<String, String> {
-    let method = if is_next { "playNext" } else { "playLater" };
+    async fn queue(
+        &self,
+        item_type: &MediaType,
+        id: &str,
+        is_next: bool,
+    ) -> Result<String, String> {
+        let method = if is_next { "playNext" } else { "playLater" };
 
-    let key = match item_type {
-        MediaType::Song => "song",
-        MediaType::Album => "album",
-        MediaType::Playlist => "playlist",
-        MediaType::Artist => return Err("Can't queue an artist".to_string()),
-    };
+        let key = match item_type {
+            MediaType::Song => "song",
+            MediaType::Album => "album",
+            MediaType::Playlist => "playlist",
+            MediaType::Artist => return Err("Can't queue an artist".to_string()),
+        };
 
-    let id_js = serde_json::to_string(id).map_err(|e| e.to_string())?;
+        let id_js = serde_json::to_string(id).map_err(|e| e.to_string())?;
 
-    let script = format!(r#"
+        let script = format!(
+            r#"
     return (async () => {{
         try {{
             const mk = MusicKit.getInstance();
@@ -269,33 +306,47 @@ async fn queue(&self, item_type: &MediaType, id: &str, is_next: bool) -> Result<
             return {{ success: false, error: String(e) }};
         }}
     }})();
-    "#, method, key, id_js);
+    "#,
+            method, key, id_js
+        );
 
-    let res = self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    let v: serde_json::Value = res.json().clone();
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        let v: serde_json::Value = res.json().clone();
 
-    if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
-        return Ok(id.to_string());
+        if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
+            return Ok(id.to_string());
+        }
+
+        let err = v
+            .get("error")
+            .and_then(|e| e.as_str())
+            .unwrap_or("unknown error");
+        Err(format!("Could not queue ({}): {}", method, err))
     }
 
-    let err = v.get("error").and_then(|e| e.as_str()).unwrap_or("unknown error");
-    Err(format!("Could not queue ({}): {}", method, err))
-}
-
     //WORKING
-async fn set_queue(&self, item_type: &MediaType, id: &str, is_library: bool) -> Result<String, String> {
-    let key = if is_library {
-        format!("library-{}", item_type.as_str())
-    } else {
-        match item_type {
-            MediaType::Song => "song".to_string(),
-            MediaType::Album => "album".to_string(),
-            MediaType::Playlist => "playlist".to_string(),
-            MediaType::Artist => "artist".to_string(),
-        }
-    };
+    async fn set_queue(
+        &self,
+        item_type: &MediaType,
+        id: &str,
+        is_library: bool,
+    ) -> Result<String, String> {
+        let key = if is_library {
+            format!("library-{}", item_type.as_str())
+        } else {
+            match item_type {
+                MediaType::Song => "song".to_string(),
+                MediaType::Album => "album".to_string(),
+                MediaType::Playlist => "playlist".to_string(),
+                MediaType::Artist => "artist".to_string(),
+            }
+        };
 
-    let script = format!(r#"
+        let script = format!(
+            r#"
     return (async () => {{
         try {{
             const mk = MusicKit.getInstance();
@@ -331,80 +382,94 @@ async fn set_queue(&self, item_type: &MediaType, id: &str, is_library: bool) -> 
             return {{ success: false, error: e.toString() }};
         }}
     }})();
-    "#, key, id);
+    "#,
+            key, id
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let res_val: serde_json::Value = res.json().clone();
-    let is_success = res_val.get("success")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+        let res_val: serde_json::Value = res.json().clone();
+        let is_success = res_val
+            .get("success")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
-    if is_success {
-        return Ok(format!("Queue Set ID: {}", id));
+        if is_success {
+            return Ok(format!("Queue Set ID: {}", id));
+        }
+
+        let err_msg = res_val
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Unknown JavaScript error");
+
+        Err(format!("SetQueue failed: {}", err_msg))
     }
-
-    let err_msg = res_val.get("error")
-        .and_then(|v| v.as_str())
-        .unwrap_or("Unknown JavaScript error");
-
-    Err(format!("SetQueue failed: {}", err_msg))
-}
     //WORKING
     async fn play(&self) -> Result<(), String> {
-    let script = "MusicKit.getInstance().play();";
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    Ok(())
-    }   
-    
+        let script = "MusicKit.getInstance().play();";
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     //WORKING
     async fn pause(&self) -> Result<(), String> {
-    let script = "MusicKit.getInstance().pause();";
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    Ok(())
-}
-    
+        let script = "MusicKit.getInstance().pause();";
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     //WORKING
     async fn next_track(&self) -> Result<(), String> {
-    let script = "MusicKit.getInstance().skipToNextItem();";
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    Ok(())
-}
-    
+        let script = "MusicKit.getInstance().skipToNextItem();";
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     //WORKING
     async fn previous_track(&self) -> Result<(), String> {
-    let script = "MusicKit.getInstance().skipToPreviousItem();";
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    Ok(())
-}
-    
+        let script = "MusicKit.getInstance().skipToPreviousItem();";
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     //WORKING
     async fn shuffle_toggle(&self) -> Result<i64, String> {
-    let script = r#"
+        let script = r#"
         return window.MusicKit.getInstance().shuffleMode;
     "#;
 
-    let value = self.execute(script, vec![]).await
-        .map_err(|e| format!("Failed to execute script: {}", e))?;
+        let value = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| format!("Failed to execute script: {}", e))?;
 
-    // Convert the serde_json::Value to a Rust boolean
-    let is_shuffled: i64 = value.json().as_i64().unwrap_or(0);
+        // Convert the serde_json::Value to a Rust boolean
+        let is_shuffled: i64 = value.json().as_i64().unwrap_or(0);
 
-    let num_mode = if is_shuffled == 1 {
-        0
-    } else {
-        1
-    };
+        let num_mode = if is_shuffled == 1 { 0 } else { 1 };
 
-    let script = format!{"MusicKit.getInstance().shuffleMode = {};", num_mode};
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    Ok(num_mode)
-}
+        let script = format!("MusicKit.getInstance().shuffleMode = {};", num_mode);
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(num_mode)
+    }
 
     //WORKING
     async fn get_current_track(&self) -> Result<Option<Track>, String> {
-    let script = r#"
+        let script = r#"
 return (() => {
     let mediaItem = MusicKit.getInstance().nowPlayingItem;
     
@@ -424,43 +489,51 @@ return (() => {
 })();
     "#;
 
-    let res = self.execute(script, vec![])
-        .await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let track_obj: Option<Track> = serde_json::from_value(res.json().clone())
-        .map_err(|e| e.to_string())?;
+        let track_obj: Option<Track> =
+            serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
 
-    if track_obj.is_none() {
-        return Ok(None)
+        if track_obj.is_none() {
+            return Ok(None);
+        }
+        Ok(track_obj)
     }
-    Ok(track_obj)
-}
-    
+
     //WORKING
     async fn clear_queue(&self) -> Result<(), String> {
-    let script = r#"
+        let script = r#"
     MusicKit.getInstance().clearQueue()
     "#;
 
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    
-    Ok(())
-}
-    
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+
+        Ok(())
+    }
+
     //WORKING
     async fn remove_queue(&self, index: u32) -> Result<(), String> {
-    let script = format!(r#"
+        let script = format!(
+            r#"
     MusicKit.getInstance().queue.remove({})
-    "#, index);
-    self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
-    
-    Ok(())
-}
-    
+    "#,
+            index
+        );
+        self.execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+
+        Ok(())
+    }
+
     //WORKING
     async fn list_queue(&self) -> Result<Vec<Track>, String> {
-    let script = r#"
+        let script = r#"
         return (async () => {
         let res = MusicKit.getInstance().queue._queueItems || [];
         let queue_position = MusicKit.getInstance().queue._position || 0;
@@ -476,44 +549,47 @@ return (() => {
     })();
     "#;
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let parsed_res: Vec<Track> = serde_json::from_value(res.json().clone())
-        .map_err(|e| e.to_string())?;
+        let parsed_res: Vec<Track> =
+            serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
 
+        Ok(parsed_res)
+    }
 
-
-    Ok(parsed_res)
-    } 
-    
     //WORKING
     async fn volume(&self, val: Option<u32>) -> Result<i32, String> {
-    let script =
-        if val.is_none() {
-                r#"
-                return (async () => {
-                    return MusicKit.getInstance().volume;
-        })();
-                "#.to_string()
-        } else {
+        let script = if let Some(v) = val {
             format!(
                 r#"
                 return (async () => {{
                     MusicKit.getInstance().volume = {};
                     return MusicKit.getInstance().volume;
             }})();
-                "#, val.unwrap() as f64 / 100.0
+                "#,
+                v as f64 / 100.0
             )
+        } else {
+            r#"
+                return (async () => {
+                    return MusicKit.getInstance().volume;
+        })();
+                "#
+            .to_string()
         };
 
-        let res = self.execute(script, vec![]).await
+        let res = self
+            .execute(script, vec![])
+            .await
             .map_err(|e| e.to_string())?;
 
-        let parsed_res: f64 = serde_json::from_value(res.json().clone())
-            .map_err(|e| e.to_string())?;
-    Ok((parsed_res * 100.0).round() as i32)
-}
+        let parsed_res: f64 =
+            serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
+        Ok((parsed_res * 100.0).round() as i32)
+    }
     //WORKING
     async fn autoplay_toggle(&self) -> Result<bool, String> {
         let script = r#"
@@ -527,7 +603,10 @@ return (() => {
             })();
         "#;
 
-        let res = self.execute(script, vec![]).await.map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
         let v: serde_json::Value = res.json().clone();
 
         if v.get("success").and_then(|s| s.as_bool()) != Some(true) {
@@ -537,10 +616,11 @@ return (() => {
     }
     //WORKING
     async fn create_pl(&self, name: &str, desc: &str) -> Result<String, String> {
-let name_js = serde_json::to_string(name).map_err(|e| e.to_string())?;
-let desc_js = serde_json::to_string(desc).map_err(|e| e.to_string())?;
+        let name_js = serde_json::to_string(name).map_err(|e| e.to_string())?;
+        let desc_js = serde_json::to_string(desc).map_err(|e| e.to_string())?;
 
-let script = format!(r#"
+        let script = format!(
+            r#"
     return (async () => {{
         try {{
             const mk = MusicKit.getInstance();
@@ -569,23 +649,25 @@ let script = format!(r#"
             return {{ success: false, error: String(e) }};
         }}
     }})();
-"#, name_js, desc_js);
+"#,
+            name_js, desc_js
+        );
 
-    let res = self
-        .execute(script, vec![])
-        .await
-        .map_err(|e| e.to_string())?;
-    let v: serde_json::Value = res.json().clone();
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
+        let v: serde_json::Value = res.json().clone();
 
-    if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
-        return Ok(v["id"].as_str().unwrap_or_default().to_string());
+        if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
+            return Ok(v["id"].as_str().unwrap_or_default().to_string());
+        }
+        Err(format!("create_playlist failed: {}", v))
     }
-    Err(format!("create_playlist failed: {}", v))
-}
     //WORKING
     async fn add_to_pl(&self, track_id: &str, pl_id: &str) -> Result<String, String> {
-    let script = format!(
-        r#"
+        let script = format!(
+            r#"
         return (async () => {{
             const mk = MusicKit.getInstance();
             const devToken = mk.developerToken;
@@ -636,20 +718,23 @@ let script = format!(r#"
             return `Successfully added track ${{trackId}} to playlist ${{playlistId}}`;
         }})();
         "#,
-        track_id, pl_id
-    );
+            track_id, pl_id
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let message: String = serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
+        let message: String =
+            serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
 
-    Ok(message)
-}
+        Ok(message)
+    }
     //WORKING
     async fn add_to_fav(&self, track_id: &str) -> Result<String, String> {
-    let script = format!(
-        r#"
+        let script = format!(
+            r#"
         return (async () => {{
             const mk = MusicKit.getInstance();
             const devToken = mk.developerToken;
@@ -678,20 +763,23 @@ let script = format!(r#"
             return `Successfully added track ${{trackId}} to favorites`;
         }})();
         "#,
-        track_id
-    );
+            track_id
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let message: String = serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
+        let message: String =
+            serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
 
-    Ok(message)
-}
+        Ok(message)
+    }
     //WORKING
     async fn delete_pl(&self, playlist_id: &str) -> Result<String, String> {
-    let script = format!(
-        r#"
+        let script = format!(
+            r#"
         return (async () => {{
             const mk = MusicKit.getInstance();
             const devToken = mk.developerToken;
@@ -718,21 +806,22 @@ let script = format!(r#"
             return `Successfully deleted playlist ${{playlistId}}`;
         }})();
         "#,
-        playlist_id
-    );
+            playlist_id
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let message = serde_json::from_value(res.json().clone())
-        .map_err(|e| e.to_string())?;
+        let message = serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
 
-    Ok(message)
-}
+        Ok(message)
+    }
 
     async fn rm_from_pl(&self, track_id: &str, pl_id: &str) -> Result<String, String> {
-let script = format!(
-r#"
+        let script = format!(
+            r#"
         return (async () => {{
             const mk = MusicKit.getInstance();
             const devToken = mk.developerToken;
@@ -803,16 +892,15 @@ r#"
             throw new Error(`Failed to remove track from playlist. Attempts: ${{errors.join(' | ')}}`);
 }})();
         "#,
-track_id, pl_id
-);
+            track_id, pl_id
+        );
 
-    let res = self.execute(script, vec![]).await
-        .map_err(|e| e.to_string())?;
+        let res = self
+            .execute(script, vec![])
+            .await
+            .map_err(|e| e.to_string())?;
 
-    let message = serde_json::from_value(res.json().clone())
-        .map_err(|e| e.to_string())?;
-    Ok(message)
+        let message = serde_json::from_value(res.json().clone()).map_err(|e| e.to_string())?;
+        Ok(message)
+    }
 }
-
-}
-

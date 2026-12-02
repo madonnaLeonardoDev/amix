@@ -1,5 +1,5 @@
-use clap::{Parser, Subcommand, ValueEnum, Args, ArgGroup};
-use thirtyfour::{WebDriver};
+use clap::{ArgGroup, Args, Parser, Subcommand, ValueEnum};
+use thirtyfour::WebDriver;
 use wincode_derive::{SchemaRead, SchemaWrite};
 
 use crate::browser_interface::{MusicDriver, SearchResult};
@@ -19,24 +19,16 @@ pub enum MediaType {
     #[value(alias = "s")]
     Song,
     #[value(alias = "ar")]
-    Artist
+    Artist,
 }
 
 impl MediaType {
     pub fn as_str<'a>(&self) -> &'a str {
-        match self{
-            Self::Album => {
-                "albums"
-            },
-            Self::Playlist => {
-                "playlists"
-            },
-            Self::Artist => {
-                "artists"
-            },
-            Self::Song => {
-                "songs"
-            }
+        match self {
+            Self::Album => "albums",
+            Self::Playlist => "playlists",
+            Self::Artist => "artists",
+            Self::Song => "songs",
         }
     }
 }
@@ -245,27 +237,30 @@ pub enum Commands {
 }
 
 #[derive(SchemaRead, SchemaWrite)]
-pub struct SearchArgs{
+pub struct SearchArgs {
     pub target: String,
     pub search_type: Vec<MediaType>,
     pub is_target_library: bool,
-    pub limit: Option<u32>
+    pub limit: Option<u32>,
 }
 
 impl SearchArgs {
     pub async fn resolve_search(self, driver: &WebDriver) -> Result<SearchResult, String> {
-        let limit = if let Some(l) = self.limit{
-            l
-        } else {
-            10
-        };
-        let res = driver.search(&self.target, self.search_type, self.is_target_library, limit).await?;
+        let limit = self.limit.unwrap_or(10);
+        let res = driver
+            .search(
+                &self.target,
+                self.search_type,
+                self.is_target_library,
+                limit,
+            )
+            .await?;
         Ok(res)
-    } 
+    }
 }
 
 #[derive(SchemaRead, SchemaWrite)]
-pub enum PlayerCommand{
+pub enum PlayerCommand {
     //WORKING
     PlayStop,
     //WORKING
@@ -281,9 +276,9 @@ pub enum PlayerCommand{
     //WORKING
     SetQueue(SearchArgs),
     //WORKING
-    QueueAdd{
+    QueueAdd {
         search: SearchArgs,
-        is_next: bool
+        is_next: bool,
     },
     //WORKING
     Search(SearchArgs),
@@ -292,186 +287,200 @@ pub enum PlayerCommand{
     //WORKING
     RmQueue(Option<u32>),
 
-    RmFromPlaylist{
+    RmFromPlaylist {
         track_target_search: String,
-        playlist_target_search: String
+        playlist_target_search: String,
     },
     //WORKING
     RmPlaylist(String),
     //WORKING
-    MkPlaylist{
+    MkPlaylist {
         name: String,
-        desc: String
+        desc: String,
     },
     //WORKING
-    MvToPlaylist{
+    MvToPlaylist {
         track_target: Option<String>,
         is_track_target_current: bool,
         playlist_target: Option<String>,
-        is_playlist_target_fav: bool
+        is_playlist_target_fav: bool,
     },
     //WORKING
     Current,
 
     //INTERNAL COMMANDS
-
     DisplaModeDaemon,
-    GetNextTrackMeta
+    GetNextTrackMeta,
 }
 impl Commands {
-    pub fn into_player_cmd(&self) -> Result<PlayerCommand, String> {
+    pub fn as_player_cmd(&self) -> Result<PlayerCommand, String> {
         match self {
-            Commands::Play { target, play_type, library } => {
-                if target.is_none(){
-                    return Ok(PlayerCommand::PlayStop)
+            Commands::Play {
+                target,
+                play_type,
+                library,
+            } => {
+                if target.is_none() {
+                    return Ok(PlayerCommand::PlayStop);
                 }
                 let search_type = if let Some(t) = play_type.to_owned() {
                     vec![t]
                 } else {
-                    let mut t = Vec::new();
-                    t.push(MediaType::Song);
-                    t.push(MediaType::Album);
-                    t.push(MediaType::Artist);
-                    t.push(MediaType::Playlist);
+                    let t = vec![
+                        MediaType::Song,
+                        MediaType::Album,
+                        MediaType::Artist,
+                        MediaType::Playlist,
+                    ];
+
                     t
                 };
-                Ok(PlayerCommand::SetQueue(
-                    SearchArgs { target: target.clone().unwrap(), search_type: search_type, is_target_library: *library, limit: None }
-                ))
-            },
+                Ok(PlayerCommand::SetQueue(SearchArgs {
+                    target: target.clone().unwrap(),
+                    search_type,
+                    is_target_library: *library,
+                    limit: None,
+                }))
+            }
 
-            Commands::Queue { target, play_type, library , next} => {
+            Commands::Queue {
+                target,
+                play_type,
+                library,
+                next,
+            } => {
                 if target.is_none() && !library {
-                    return Ok(PlayerCommand::PlayStop)
+                    return Ok(PlayerCommand::PlayStop);
                 };
                 let search_type = if let Some(t) = play_type.as_ref() {
                     vec![t.to_owned()]
                 } else {
-                    let mut t = Vec::new();
-                    t.push(MediaType::Song);
-                    t.push(MediaType::Artist);
-                    t.push(MediaType::Album);
-                    t.push(MediaType::Playlist);
+                    let t = vec![
+                        MediaType::Song,
+                        MediaType::Album,
+                        MediaType::Artist,
+                        MediaType::Playlist,
+                    ];
                     t
                 };
-                Ok(PlayerCommand::QueueAdd{
-                    search: SearchArgs { target: target.clone().unwrap(), search_type: search_type, is_target_library: *library, limit:Some(1) },
-                    is_next: *next
+                Ok(PlayerCommand::QueueAdd {
+                    search: SearchArgs {
+                        target: target.clone().unwrap(),
+                        search_type,
+                        is_target_library: *library,
+                        limit: Some(1),
+                    },
+                    is_next: *next,
                 })
-            },
-            Commands::Find(search_args) => {
-                    let query = &search_args.query;
-                    let result = search_args.result;
-                    let is_library = search_args.library;
-                    let search_type = if let Some(t) = search_args.search_type {
-                        vec![t]
-                    } else {
-                    let mut t = Vec::new();
-                        t.push(MediaType::Song);
-                        t.push(MediaType::Artist);
-                        t.push(MediaType::Album);
-                        t.push(MediaType::Playlist);
-                        t
-                    };
-
-                    return Ok(PlayerCommand::Search (SearchArgs { target: query.to_string(), search_type, is_target_library: is_library , limit: result}))
-            },
-            Commands::Ls { result } => {
-                Ok(PlayerCommand::ListQueueTracks(*result))
-            },
-            Commands::Rm(command) => {
-                match (command.index.as_ref(), command.p_args.as_ref()) {
-                    (Some(i), None) => {
-                        let index = if i == "%" {
-                            None
-                        } else {
-                            let index = match i.parse::<u32>() {
-                                Ok(i) => i,
-                                Err(_) => return Err("Index argument has to be a valid number or '*' to select all".to_string())
-                            };
-                            Some(index)
-                        };
-                        return Ok(PlayerCommand::RmQueue(index))
-                    },
-                    (None, Some(args)) => {
-                        return Ok(PlayerCommand::RmFromPlaylist { 
-                            track_target_search: args[0].to_owned(),
-                             playlist_target_search: args[1].to_owned()
-                        })
-                    },
-                    (None, None) => return Err("Either rm -p [INDEX / *] or rm -p [Query / Id] [Query / Id]".to_string()),
-                    (Some(_), Some(_)) => return Err("Either rm -p [INDEX / *] or rm -p [Query / Id] [Query / Id]".to_string())
-
-                }
             }
+            Commands::Find(search_args) => {
+                let query = &search_args.query;
+                let result = search_args.result;
+                let is_library = search_args.library;
+                let search_type = if let Some(t) = search_args.search_type {
+                    vec![t]
+                } else {
+                    let t = vec![
+                        MediaType::Song,
+                        MediaType::Album,
+                        MediaType::Artist,
+                        MediaType::Playlist,
+                    ];
+                    t
+                };
+
+                Ok(PlayerCommand::Search(SearchArgs {
+                    target: query.to_string(),
+                    search_type,
+                    is_target_library: is_library,
+                    limit: result,
+                }))
+            }
+            Commands::Ls { result } => Ok(PlayerCommand::ListQueueTracks(*result)),
+            Commands::Rm(command) => match (command.index.as_ref(), command.p_args.as_ref()) {
+                (Some(i), None) => {
+                    let index = if i == "%" {
+                        None
+                    } else {
+                        let index =
+                            match i.parse::<u32>() {
+                                Ok(i) => i,
+                                Err(_) => return Err(
+                                    "Index argument has to be a valid number or '*' to select all"
+                                        .to_string(),
+                                ),
+                            };
+                        Some(index)
+                    };
+                    Ok(PlayerCommand::RmQueue(index))
+                }
+                (None, Some(args)) => Ok(PlayerCommand::RmFromPlaylist {
+                    track_target_search: args[0].to_owned(),
+                    playlist_target_search: args[1].to_owned(),
+                }),
+                (None, None) => {
+                    Err("Either rm -p [INDEX / *] or rm -p [Query / Id] [Query / Id]".to_string())
+                }
+                (Some(_), Some(_)) => {
+                    Err("Either rm -p [INDEX / *] or rm -p [Query / Id] [Query / Id]".to_string())
+                }
+            },
 
             Commands::Rmpl(command) => {
-                        let target = command.playlist_query.to_owned();
-                        return Ok(PlayerCommand::RmPlaylist(target));
+                let target = command.playlist_query.to_owned();
+                Ok(PlayerCommand::RmPlaylist(target))
             }
 
-            Commands::Mkpl{name, desc} => {
-                return Ok(PlayerCommand::MkPlaylist { name: name.to_string(), desc: desc.to_owned().unwrap_or("".to_string()) })
-            }
+            Commands::Mkpl { name, desc } => Ok(PlayerCommand::MkPlaylist {
+                name: name.to_string(),
+                desc: desc.to_owned().unwrap_or("".to_string()),
+            }),
 
             Commands::Mv(command) => {
-                let (track_target, is_track_target_current): (Option<String>, bool) = 
-                    match command.track_query.as_ref(){
+                let (track_target, is_track_target_current): (Option<String>, bool) =
+                    match command.track_query.as_ref() {
                         Some(q) => {
                             if q == "@" {
                                 (None, true)
                             } else {
                                 (Some(q.to_string()), false)
                             }
-                            
-                        },
+                        }
                         None => {
                             return Err("Either current track [@] or query".to_string());
                         }
                     };
 
-                    let (playlist_target, is_playlist_target_fav): (Option<String>, bool) = 
-                        match (command.playlist_query.as_ref(), command.fav){
-                            (Some(q), false) => {
-                                (Some(q.to_string()), false)
-                            },
-                            (None, true) => {
-                                (None, true)
-                            },
-                            (Some(_), true) => {
-                                return Err("Either fav playlist or query".to_string());
-                            },
-                            (None, false) => {
-                                return Err("Either fav playlist or query".to_string());
-                            }
-                        };
-                return  Ok(PlayerCommand::MvToPlaylist { track_target: track_target , is_track_target_current, playlist_target: playlist_target, is_playlist_target_fav })
-            }
-        
-            Commands::Volume { value } => {
-                return Ok(PlayerCommand::Volume(*value))
+                let (playlist_target, is_playlist_target_fav): (Option<String>, bool) =
+                    match (command.playlist_query.as_ref(), command.fav) {
+                        (Some(q), false) => (Some(q.to_string()), false),
+                        (None, true) => (None, true),
+                        (Some(_), true) => {
+                            return Err("Either fav playlist or query".to_string());
+                        }
+                        (None, false) => {
+                            return Err("Either fav playlist or query".to_string());
+                        }
+                    };
+                Ok(PlayerCommand::MvToPlaylist {
+                    track_target,
+                    is_track_target_current,
+                    playlist_target,
+                    is_playlist_target_fav,
+                })
             }
 
-            Commands::Autoplay => {
-                return Ok(PlayerCommand::AutoPlayToggle)
-            }
+            Commands::Volume { value } => Ok(PlayerCommand::Volume(*value)),
 
-            Commands::Shuffle => {
-                return Ok(PlayerCommand::ShuffleToggle)
-            },
-            Commands::Current => {
-                return Ok(PlayerCommand::Current);
-            },
-            Commands::Next => {
-                return Ok(PlayerCommand::NextTrack);
-            },
-            Commands::Previous => {
-                return Ok(PlayerCommand::PrevTrack)
-            }
-            
-            _=> {
-                return Err("Command not supported".to_string())
-            }
+            Commands::Autoplay => Ok(PlayerCommand::AutoPlayToggle),
+
+            Commands::Shuffle => Ok(PlayerCommand::ShuffleToggle),
+            Commands::Current => Ok(PlayerCommand::Current),
+            Commands::Next => Ok(PlayerCommand::NextTrack),
+            Commands::Previous => Ok(PlayerCommand::PrevTrack),
+
+            _ => Err("Command not supported".to_string()),
         }
     }
 }
+

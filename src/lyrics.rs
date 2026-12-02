@@ -1,8 +1,6 @@
-use std::ops::Deref;
-use urlencoding;
-use reqwest;
-use tokio::time::{sleep, Duration};
 use crate::browser_interface::Track;
+use std::ops::Deref;
+use tokio::time::{Duration, sleep};
 
 use serde::Deserialize;
 
@@ -12,11 +10,10 @@ struct LrcSearchResult {
     pub synced_lyrics: String,
 }
 
-
 #[derive(Deserialize, Debug, Clone)]
-pub struct LyricLine{
+pub struct LyricLine {
     pub timestamp: u32,
-    pub text: String
+    pub text: String,
 }
 fn parse_time_to_ms(time_str: &str) -> Option<u32> {
     let mut split = time_str.split(':');
@@ -36,22 +33,24 @@ fn parse_time_to_ms(time_str: &str) -> Option<u32> {
     Some((mins * 60 + secs) * 1000 + millis)
 }
 
-
 pub async fn request_lyric(track: &Track) -> Result<Option<Vec<LyricLine>>, String> {
-    
-    let url = format!("https://lrclib.net/api/search?track_name={}&artist_name={}&album_name={}",
-       urlencoding::encode(track.title.as_deref().unwrap()),
-       urlencoding::encode(track.artist.as_deref().unwrap()),
-       urlencoding::encode( track.album.as_deref().unwrap()));
-    
-    let mut res = reqwest::get(&url).await
-        .map_err(|e| format!("Error sending lyrcs API request: {}",e))?;
+    let url = format!(
+        "https://lrclib.net/api/search?track_name={}&artist_name={}&album_name={}",
+        urlencoding::encode(track.title.as_deref().unwrap()),
+        urlencoding::encode(track.artist.as_deref().unwrap()),
+        urlencoding::encode(track.album.as_deref().unwrap())
+    );
+
+    let mut res = reqwest::get(&url)
+        .await
+        .map_err(|e| format!("Error sending lyrcs API request: {}", e))?;
 
     let mut retries = 3;
     let mut retry_delay = 200;
     while !res.status().is_success() && retries > 0 {
-        res = reqwest::get(&url).await
-        .map_err(|e| format!("Error sending lyrcs API request: {}",e))?;
+        res = reqwest::get(&url)
+            .await
+            .map_err(|e| format!("Error sending lyrcs API request: {}", e))?;
 
         sleep(Duration::from_millis(retry_delay)).await;
 
@@ -60,15 +59,14 @@ pub async fn request_lyric(track: &Track) -> Result<Option<Vec<LyricLine>>, Stri
     }
 
     if !res.status().is_success() {
-        return Ok(None)
+        return Ok(None);
     }
 
-    let results_vec: Vec<LrcSearchResult> = res.json().await
-        .map_err(|e| e.to_string())?;
+    let results_vec: Vec<LrcSearchResult> = res.json().await.map_err(|e| e.to_string())?;
 
     let best_match = match results_vec.first() {
         Some(m) => m,
-        None => return Ok(None)
+        None => return Ok(None),
     };
 
     let synced_str = best_match.synced_lyrics.deref();
@@ -89,18 +87,11 @@ pub async fn request_lyric(track: &Track) -> Result<Option<Vec<LyricLine>>, Stri
         }
     }
 
-
-
-
     Ok(Some(lyrics))
 }
 
-
-
 //INDEX: 0 = PREVIOUS LYRIC INDEX:1 CURRENT LYRIC INDEX:2 NEXT LYRIC
-pub fn get_current_lyrics<'a>(lyrics: &'a [LyricLine], time: Option<u32>) -> [&'a str; 3] {
-    
-    
+pub fn get_current_lyrics(lyrics: &[LyricLine], time: Option<u32>) -> [&str; 3] {
     if lyrics.is_empty() || time.is_none() {
         return ["", "", ""];
     }
