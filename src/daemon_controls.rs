@@ -26,45 +26,49 @@ impl PlayerCommand {
             //WORKING
             PlayerCommand::Search(search_args) => {
                 let search_res = search_args.resolve_search(driver).await?;
-                let res = match search_res {
-                    SearchResult::Track(track) => {
-                        let id = if track.id.is_none() {
-                            return Ok(("No track id".as_bytes().to_vec(), false));
-                        } else {
-                            track.id.clone().unwrap()
-                        };
+                let mut res_vec: Vec<String> = Vec::with_capacity(search_res.len());
+                for res in search_res {
+                    let to_push_res = match res {
+                        SearchResult::Track(track) => {
+                            if track.id.is_none() {
+                                return Ok(("No track id".as_bytes().to_vec(), false));
+                            } else {
+                                track.id.clone().unwrap()
+                            };
 
-                        (track.pretty_display(), id)
-                    }
-                    SearchResult::Playlist(playlist) => {
-                        let id = if playlist.id.is_none() {
-                            return Ok(("No Playlist id".as_bytes().to_vec(), false));
-                        } else {
-                            playlist.id.clone().unwrap()
-                        };
+                            track.pretty_display()
+                        }
+                        SearchResult::Playlist(playlist) => {
+                            if playlist.id.is_none() {
+                                return Ok(("No Playlist id".as_bytes().to_vec(), false));
+                            } else {
+                                playlist.id.clone().unwrap()
+                            };
 
-                        (playlist.pretty_display(), id)
-                    }
-                    SearchResult::Album(album) => {
-                        let id = if album.id.is_none() {
-                            return Ok(("No Album id".as_bytes().to_vec(), false));
-                        } else {
-                            album.id.clone().unwrap()
-                        };
+                            playlist.pretty_display()
+                        }
+                        SearchResult::Album(album) => {
+                            if album.id.is_none() {
+                                return Ok(("No Album id".as_bytes().to_vec(), false));
+                            } else {
+                                album.id.clone().unwrap()
+                            };
 
-                        (album.pretty_display(), id)
-                    }
-                    SearchResult::Artist(artist) => {
-                        let id = if artist.id.is_none() {
-                            return Ok(("No Artist id".as_bytes().to_vec(), false));
-                        } else {
-                            artist.id.clone().unwrap()
-                        };
+                            album.pretty_display()
+                        }
+                        SearchResult::Artist(artist) => {
+                            if artist.id.is_none() {
+                                return Ok(("No Artist id".as_bytes().to_vec(), false));
+                            } else {
+                                artist.id.clone().unwrap()
+                            };
 
-                        (artist.pretty_display(), id)
-                    }
-                };
-                Ok((res.0.as_bytes().to_vec(), false))
+                            artist.pretty_display()
+                        }
+                    };
+                    res_vec.push(to_push_res);
+                }
+                Ok((res_vec.join("\n").as_bytes().to_vec(), false))
             }
             //WORKING
             PlayerCommand::Current => {
@@ -89,10 +93,15 @@ impl PlayerCommand {
                     } else {
                         "Unkown Duration".to_string()
                     };
+                    let id: String = if let Some(i) = track.id {
+                        i
+                    } else {
+                        "Unkown Duration".to_string()
+                    };
                     return Ok((
                         format!(
-                            "Track Playing:\n\r{}\n\r{} | {} ({})",
-                            title, artist, album, duration
+                            "{} - (id: {})\n\r{} | {} ({})",
+                            title, id, artist, album, duration
                         )
                         .as_bytes()
                         .to_vec(),
@@ -105,8 +114,8 @@ impl PlayerCommand {
             //WORKING
             PlayerCommand::SetQueue(search_args) => {
                 let is_library = search_args.is_target_library;
-                let search_res = search_args.resolve_search(driver).await?;
-                let (res_type, id) = match search_res {
+                let mut search_res = search_args.resolve_search(driver).await?;
+                let (res_type, id) = match search_res.remove(0) {
                     SearchResult::Album(album) => {
                         if album.id.is_none() {
                             return Ok(("No Track found".as_bytes().to_vec(), false));
@@ -217,8 +226,8 @@ impl PlayerCommand {
                     Some(l) => queue.into_iter().take(l as usize).collect::<Vec<Track>>(),
                     None => queue,
                 };
-                for track in tracks {
-                    formatted_str.push_str(&track.pretty_display());
+                for (i, track) in tracks.iter().enumerate() {
+                    formatted_str.push_str(&format!("{}\t{}\n", i, track.pretty_display()));
                 }
                 Ok((formatted_str.as_bytes().to_vec(), false))
             }
@@ -263,7 +272,7 @@ impl PlayerCommand {
                 search: search_args,
                 is_next,
             } => {
-                let search_res = driver
+                let mut search_res = driver
                     .search(
                         &search_args.target,
                         search_args.search_type,
@@ -271,7 +280,7 @@ impl PlayerCommand {
                         search_args.limit.unwrap_or(1),
                     )
                     .await?;
-                match search_res {
+                match search_res.remove(0) {
                     SearchResult::Album(item) => {
                         let id = match item.id {
                             Some(id) => id,
@@ -330,8 +339,8 @@ impl PlayerCommand {
             } => {
                 let track_id: String = match (track_target, is_track_target_current) {
                     (Some(t), false) => {
-                        let res = driver.search(&t, vec![MediaType::Song], false, 1).await?;
-                        match res {
+                        let mut res = driver.search(&t, vec![MediaType::Song], false, 1).await?;
+                        match res.remove(0) {
                             SearchResult::Track(t) => {
                                 if let Some(id) = t.id {
                                     id
@@ -370,11 +379,11 @@ impl PlayerCommand {
                 }
 
                 let playlist_id: String = if let Some(t) = playlist_target {
-                    let res = driver
+                    let mut res = driver
                         .search(&t, vec![MediaType::Playlist], true, 1)
                         .await?;
 
-                    match res {
+                    match res.remove(0) {
                         SearchResult::Playlist(t) => {
                             if let Some(id) = t.id {
                                 id
@@ -404,10 +413,10 @@ impl PlayerCommand {
 
             //WORKING
             PlayerCommand::RmPlaylist(query) => {
-                let res = driver
+                let mut res = driver
                     .search(&query, vec![MediaType::Playlist], true, 1)
                     .await?;
-                let pl_id = match res {
+                let pl_id = match res.remove(0) {
                     SearchResult::Playlist(p) => {
                         if let Some(id) = p.id {
                             id
@@ -424,10 +433,10 @@ impl PlayerCommand {
                 track_target_search,
                 playlist_target_search,
             } => {
-                let res_track = driver
+                let mut res_track = driver
                     .search(&track_target_search, vec![MediaType::Song], true, 1)
                     .await?;
-                let track_id = match res_track {
+                let track_id = match res_track.remove(0) {
                     SearchResult::Track(p) => {
                         if let Some(id) = p.id {
                             id
@@ -438,10 +447,10 @@ impl PlayerCommand {
                     _ => return Err("Search returned a non supported type".to_string()),
                 };
 
-                let res_pl = driver
+                let mut res_pl = driver
                     .search(&playlist_target_search, vec![MediaType::Playlist], true, 1)
                     .await?;
-                let pl_id = match res_pl {
+                let pl_id = match res_pl.remove(0) {
                     SearchResult::Playlist(p) => {
                         if let Some(id) = p.id {
                             id

@@ -245,7 +245,7 @@ pub struct SearchArgs {
 }
 
 impl SearchArgs {
-    pub async fn resolve_search(self, driver: &WebDriver) -> Result<SearchResult, String> {
+    pub async fn resolve_search(self, driver: &WebDriver) -> Result<Vec<SearchResult>, String> {
         let limit = self.limit.unwrap_or(10);
         let res = driver
             .search(
