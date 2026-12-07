@@ -21,6 +21,7 @@ pub struct Track {
     pub current_ms: Option<u32>,
     pub artwork: Option<Artwork>,
 }
+
 impl Track {
     pub fn pretty_display(&self) -> String {
         let duration = if let Some(d) = self.duration_ms {
@@ -30,7 +31,7 @@ impl Track {
         };
 
         format!(
-            "{} - (id: {})\t{} |\t{} |\t({})",
+            "{} - (id: {})\n{} | {} | ({})",
             self.title
                 .clone()
                 .unwrap_or_else(|| "Unknown Title".to_string()),
@@ -56,7 +57,7 @@ pub struct Playlist {
 impl Playlist {
     pub fn pretty_display(&self) -> String {
         format!(
-            "{} - (id: {})\t{}",
+            "{} - (id: {})\n{}",
             self.name
                 .clone()
                 .unwrap_or_else(|| "Unknown Name".to_string()),
@@ -77,7 +78,7 @@ pub struct Album {
 impl Album {
     pub fn pretty_display(&self) -> String {
         format!(
-            "{} - (id: {})\t{} | Tracks: {}",
+            "{}(id: {})\n{} | Tracks: {}",
             self.name
                 .clone()
                 .unwrap_or_else(|| "Unknown Name".to_string()),
@@ -99,7 +100,7 @@ pub struct Artist {
 impl Artist {
     pub fn pretty_display(&self) -> String {
         format!(
-            "{} - (id: {})",
+            "{}(id: {})",
             self.name
                 .clone()
                 .unwrap_or_else(|| "Unknown Name".to_string()),
@@ -124,7 +125,7 @@ pub trait MusicDriver {
         item_type: Vec<MediaType>,
         is_library: bool,
         limit: u32,
-    ) -> Result<Vec<SearchResult>, String>;
+    ) -> Result<SearchResult, String>;
     async fn queue(&self, item_type: &MediaType, id: &str, is_next: bool)
     -> Result<String, String>;
     async fn set_queue(
@@ -152,14 +153,14 @@ pub trait MusicDriver {
 }
 
 impl MusicDriver for WebDriver {
-    //TO TEST
+    //WORKING
     async fn search(
         &self,
         term: &str,
         item_types: Vec<MediaType>,
         is_library: bool,
         limit: u32,
-    ) -> Result<Vec<SearchResult>, String> {
+    ) -> Result<SearchResult, String> {
         let types_param = item_types
             .iter()
             .map(|t| {
@@ -194,74 +195,66 @@ impl MusicDriver for WebDriver {
             const response = await mk.api.music(endpoint, {{
                 term: term,
                 types: typesParam,
-                limit: limit
+                limit: 1
             }});
             
             const results = response?.data?.results;
-            if (!results) return [];
-
-            // Map Apple Music JSON:API structure to match Rust's #[serde(tag = "type")] enum
-            const mapItem = (rawItem) => {{
-                if (!rawItem) return null;
-
-                const typeStr = rawItem.type || "";
-                const attrs = rawItem.attributes || {{}};
-
-                if (typeStr.includes("songs")) {{
-                    return {{
-                        type: "Track",
-                        id: rawItem.id,
-                        title: attrs.name || null,
-                        artist: attrs.artistName || null,
-                        album: attrs.albumName || null,
-                        duration_ms: attrs.durationInMillis || null,
-                        current_ms: null,
-                        artwork: attrs.artwork || null
-                    }};
-                }} else if (typeStr.includes("albums")) {{
-                    return {{
-                        type: "Album",
-                        id: rawItem.id,
-                        name: attrs.name || null,
-                        artist: attrs.artistName || null,
-                        track_count: attrs.trackCount || null
-                    }};
-                }} else if (typeStr.includes("playlists")) {{
-                    const descVal = attrs.description;
-                    const desc = typeof descVal === 'object' ? descVal?.standard : (descVal || null);
-                    return {{
-                        type: "Playlist",
-                        id: rawItem.id,
-                        name: attrs.name || null,
-                        desc: desc
-                    }};
-                }} else if (typeStr.includes("artists")) {{
-                    return {{
-                        type: "Artist",
-                        id: rawItem.id,
-                        name: attrs.name || null
-                    }};
-                }}
-
-                return null;
-            }};
-
-            const mappedResults = [];
+            if (!results) return null;
+            
+            let rawItem = null;
             for (const key of Object.keys(results)) {{
                 const items = results[key]?.data;
-                if (Array.isArray(items)) {{
-                    for (const rawItem of items) {{
-                        const mapped = mapItem(rawItem);
-                        if (mapped) {{
-                            mappedResults.push(mapped);
-                        }}
-                    }}
+                if (items && items.length > 0) {{
+                    rawItem = items[0];
+                    break;
                 }}
             }}
-
-            return mappedResults;
+            
+            if (!rawItem) return null;
+            
+            const typeStr = rawItem.type || "";
+            const attrs = rawItem.attributes || {{}};
+            
+            // Map Apple Music JSON:API structure to match Rust's #[serde(tag = "type")] enum
+            if (typeStr.includes("songs")) {{
+                return {{
+                    type: "Track",
+                    id: rawItem.id,
+                    title: attrs.name || null,
+                    artist: attrs.artistName || null,
+                    album: attrs.albumName || null,
+                    duration_ms: attrs.durationInMillis || null,
+                    current_ms: null,
+                    artwork: attrs.artwork || null
+                }};
+            }} else if (typeStr.includes("albums")) {{
+                return {{
+                    type: "Album",
+                    id: rawItem.id,
+                    name: attrs.name || null,
+                    artist: attrs.artistName || null,
+                    track_count: attrs.trackCount || null
+                }};
+            }} else if (typeStr.includes("playlists")) {{
+                const descVal = attrs.description;
+                const desc = typeof descVal === 'object' ? descVal?.standard : (descVal || null);
+                return {{
+                    type: "Playlist",
+                    id: rawItem.id,
+                    name: attrs.name || null,
+                    desc: desc
+                }};
+            }} else if (typeStr.includes("artists")) {{
+                return {{
+                    type: "Artist",
+                    id: rawItem.id,
+                    name: attrs.name || null
+                }};
+            }}
+            
+            return null;
         }} catch(e) {{
-            return [];
+            return null;
         }}
     }})();
     "#,
@@ -276,17 +269,11 @@ impl MusicDriver for WebDriver {
             .await
             .map_err(|e| e.to_string())?;
 
-        let search_results: Vec<SearchResult> = serde_json::from_value(res.json().clone())
+        let search_result: Option<SearchResult> = serde_json::from_value(res.json().clone())
             .map_err(|e| format!("Deserialization error: {}", e))?;
 
-        if search_results.is_empty() {
-            return Err("No Matches Found".to_string());
-        }
-
-        Ok(search_results)
+        search_result.ok_or_else(|| "No Matches Found".to_string())
     }
-    //WORKING
-
     //WORKING
     async fn queue(
         &self,
@@ -347,12 +334,15 @@ impl MusicDriver for WebDriver {
         id: &str,
         is_library: bool,
     ) -> Result<String, String> {
-        let is_artist = matches!(item_type, MediaType::Artist);
-        let queue_key = match item_type {
-            MediaType::Song => "song",
-            MediaType::Album => "album",
-            MediaType::Playlist => "playlist",
-            MediaType::Artist => "artist",
+        let key = if is_library {
+            format!("library-{}", item_type.as_str())
+        } else {
+            match item_type {
+                MediaType::Song => "song".to_string(),
+                MediaType::Album => "album".to_string(),
+                MediaType::Playlist => "playlist".to_string(),
+                MediaType::Artist => "artist".to_string(),
+            }
         };
 
         let script = format!(
@@ -364,67 +354,36 @@ impl MusicDriver for WebDriver {
                 await mk?.authorize();
             }}
 
-            const isArtist = {};
-            const isLib = {};
-            const queueKey = "{}";
+            const key = "{}";
             const id = "{}";
 
-            if (isArtist) {{
-                let catalogId = id;
-                if (isLib) {{
-                    const libRes = await mk.api.music(`v1/me/library/artists/${{id}}`, {{ include: 'catalog' }});
-                    catalogId = libRes?.data?.data?.[0]?.relationships?.catalog?.data?.[0]?.id;
-                    if (!catalogId) {{
-                        return {{ success: false, error: "No catalog id for this library artist" }};
-                    }}
-                }}
+            if (key === "artist" || key === "library-artists") {{
+    let catalogId = id;
+    if (key === "library-artists") {{
+        const libRes = await mk.api.music(`v1/me/library/artists/${{id}}`, {{ include: 'catalog' }});
+        catalogId = libRes?.data?.data?.[0]?.relationships?.catalog?.data?.[0]?.id;
+        if (!catalogId) {{
+            return {{ success: false, error: "No catalog id for this library artist" }};
+        }}
+    }}
 
-                const stationId = `ra.a-${{catalogId}}`;
-                await mk.setQueue({{ station: stationId, startPlaying: true }});
-                return {{ success: true, station: stationId }};
-            }}
+    // Artist-only station: note the "a-" prefix
+    const stationId = `ra.a-${{catalogId}}`;
+    await mk.setQueue({{ station: stationId, startPlaying: true }});
+    return {{ success: true, station: stationId }};
+}}
 
-            try {{
-                await mk.setQueue({{
-                    [queueKey]: id
-                }});
-                return {{ success: true }};
-            }} catch (directErr) {{
-                if (!isLib || (queueKey !== "album" && queueKey !== "playlist")) {{
-                    throw directErr;
-                }}
+            await mk.setQueue({{
+                [key]: id
+            }});
 
-                // Fallback for library albums/playlists: fetch tracks and queue them directly
-                const endpoint = queueKey === "album"
-                    ? `v1/me/library/albums/${{id}}/tracks`
-                    : `v1/me/library/playlists/${{id}}/tracks`;
-
-                const tracksRes = await mk.api.music(endpoint, {{ limit: 100 }});
-                const tracks = tracksRes?.data?.data || [];
-                const queueItems = tracks
-                    .map((t) => t?.attributes?.playParams ? {{
-                        id: t.attributes.playParams.id || t.id,
-                        type: t.attributes.playParams.kind || t.type,
-                        attributes: t.attributes
-                    }} : null)
-                    .filter(Boolean);
-
-                if (queueItems.length === 0) {{
-                    throw new Error(`No playable tracks found for library ${{queueKey}} ${{id}}`);
-                }}
-
-                await mk.setQueue({{ items: queueItems }});
-                return {{ success: true, fallback: "tracks" }};
-            }}
+            return {{ success: true }};
         }} catch (e) {{
             return {{ success: false, error: e.toString() }};
         }}
     }})();
     "#,
-            if is_artist { "true" } else { "false" },
-            if is_library { "true" } else { "false" },
-            queue_key,
-            id
+            key, id
         );
 
         let res = self

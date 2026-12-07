@@ -1,4 +1,4 @@
-# amix v 1.1.0
+# amix
 
 A lightweight, high-performance Rust command-line client and daemon for Apple Music on Linux. 
 

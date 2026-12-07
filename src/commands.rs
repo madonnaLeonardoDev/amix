@@ -46,7 +46,7 @@ pub struct FindSearchArgs {
     #[arg(short, long)]
     pub library: bool,
 
-    /// Only look for one kind of item (song, album, artist or playlist)
+    /// Only loom for one kind of item (song, album, artist or playlist)
     #[arg(short = 't', long = "type")]
     pub search_type: Option<MediaType>,
 }
@@ -71,9 +71,9 @@ pub struct RmCommand {
     #[arg(
         value_name = "INDEX",
         group = "rm_target",
-        help = "Queue position to remove, or '*' to clear the whole queue"
+        help = "Queue position to remove, or '%' to clear the whole queue"
     )]
-    pub index: Option<String>,
+    pub index: Option<Vec<String>>,
 
     #[arg(
         short = 'p',
@@ -245,7 +245,7 @@ pub struct SearchArgs {
 }
 
 impl SearchArgs {
-    pub async fn resolve_search(self, driver: &WebDriver) -> Result<Vec<SearchResult>, String> {
+    pub async fn resolve_search(self, driver: &WebDriver) -> Result<SearchResult, String> {
         let limit = self.limit.unwrap_or(10);
         let res = driver
             .search(
@@ -285,7 +285,7 @@ pub enum PlayerCommand {
     //WORKING
     ListQueueTracks(Option<u32>),
     //WORKING
-    RmQueue(Option<u32>),
+    RmQueue(Option<Vec<u32>>),
 
     RmFromPlaylist {
         track_target_search: String,
@@ -398,21 +398,26 @@ impl Commands {
             }
             Commands::Ls { result } => Ok(PlayerCommand::ListQueueTracks(*result)),
             Commands::Rm(command) => match (command.index.as_ref(), command.p_args.as_ref()) {
-                (Some(i), None) => {
-                    let index = if i == "%" {
-                        None
-                    } else {
-                        let index =
-                            match i.parse::<u32>() {
-                                Ok(i) => i,
-                                Err(_) => return Err(
-                                    "Index argument has to be a valid number or '*' to select all"
-                                        .to_string(),
-                                ),
-                            };
-                        Some(index)
-                    };
-                    Ok(PlayerCommand::RmQueue(index))
+                (Some(idxs), None) => {
+                    //Debug
+                    println!("{:?}", idxs);
+                    if idxs[0] == "%" {
+                        return Ok(PlayerCommand::RmQueue(None));
+                    }
+                    let mut to_rm: Vec<u32> = Vec::with_capacity(idxs.len());
+                    for i in idxs {
+                        match i.parse::<u32>() {
+                            Ok(r) => {
+                                if r == 0 {
+                                    return Err("Cannot remove from queue current playing track"
+                                        .to_string());
+                                }
+                                to_rm.push(r);
+                            }
+                            Err(_) => return Err(format!("{} is an invalid index", i)),
+                        }
+                    }
+                    Ok(PlayerCommand::RmQueue(Some(to_rm)))
                 }
                 (None, Some(args)) => Ok(PlayerCommand::RmFromPlaylist {
                     track_target_search: args[0].to_owned(),
@@ -483,4 +488,3 @@ impl Commands {
         }
     }
 }
-
